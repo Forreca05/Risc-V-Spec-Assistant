@@ -80,14 +80,22 @@ Devolve a lista de ids `norm:` que há no texto da secção, com o regex `norm:[
 ### `replace_insn`
 O manual não escreve os nomes das instruções diretamente, usa macros: `insn:ld[]`. A função troca-as só pelo nome: `ld`.
 **Porquê:** as macros são ruído. Quem pergunta escreve `ld`, e tanto a pesquisa como o LLM trabalham melhor com texto normal.
-**Como:** `re.sub(r"insn:([\w.]+)\[\]", r"\1", text)`. Os parênteses `(...)` guardam o nome, e o `\1` volta a pô-lo no resultado.
-**Porquê o `.` na lista:** há instruções com ponto, como `c.addi16sp`.
+**Como:** `re.sub(r"insn:([^\[\s]+)\[\]", r"\1", text)`. Os parênteses `(...)` guardam o nome, e o `\1` volta a pô-lo no resultado.
+**Porquê `[^\[\s]+` e não uma lista do que o nome pode ter:** há nomes como `*w`, `amocas.w/d/q` ou `sd.{rl,aqrl}`, e aparecia sempre mais um caractere. É mais fácil dizer onde o nome **acaba**: num `[` ou num espaço.
+**Porquê o `\s`:** sem ele, o regex começava na âncora `[[insn:fence]]`, passava para a linha seguinte e juntava as duas como se fossem um nome só.
+**Porquê duas substituições:** a primeira trata das macros sem argumentos (`insn:sd[]` → `sd`) e a segunda das que os têm (`insn:ld[rd,offset(rs1)]` → `ld rd,offset(rs1)`). Cada uma só mexe no que encaixa no seu padrão e deixa o resto igual. Com uma só, ou se perdiam os argumentos, ou ficava um espaço a mais quando não os há.
+**Porque é que os argumentos podem ter espaços e o nome não:** existe `insn:flw[rd, offset(x2)]`, por isso o segundo grupo é só `[^\]]+`, sem o `\s`.
 **Porque se usa também no título:** os títulos têm macros e vão para o `path`.
 
 ### `replace_ext`
 Igual à `replace_insn`, mas para extensões: `ext:zilsd[]` passa a `Zilsd` e `ext:a[]` a `A`.
 **Porquê a maiúscula:** é assim que o manual publicado as escreve. Sem ela, "the A extension" ficava "the a extension".
 **Como:** o `\1` não muda maiúsculas, por isso passa-se uma **função** ao `re.sub`. Ela recebe o que o regex encontrou, e `m.group(1)` é o mesmo que o `\1`.
+
+### `replace_csr`
+Limpa as macros dos registos (CSR). Há três formas: só o registo (`csr:mstatus[]` → `mstatus`), só o campo (`csr::[fs]` → `fs`) e as duas juntas (`csr:mstatus[vs]` → `mstatus.vs`).
+**Porque é que a forma com registo e campo fica em último:** em `csr::[fs]`, o grupo do nome apanharia o segundo `:` como se fosse o nome, e o resultado era `:.fs`. A linha do campo tem de limpar esses casos primeiro.
+**Porque é que o padrão do campo começa em `csr::` e não em `::`:** o `re.sub` só substitui o que o padrão apanha. O que fica de fora continua no texto, e o resultado era `csrfs`.
 
 ### `clean_text`
 Junta todas as limpezas numa só função.
@@ -106,8 +114,12 @@ Uma secção só fecha quando aparece outro título, e depois da última não h�
 - **As listas são partilhadas, não copiadas.** Se guardar `path` numa secção e depois fizer `path.append(...)`, a secção também muda. `path[:n]` cria uma lista nova.
 
 - **Regex:** `\w` é uma letra, um algarismo ou `_`; `[...]` é um caractere da lista; `+` é um ou mais. `re.findall` devolve uma lista com tudo o que encontrou.
-- **`re.sub(padrão, novo, texto)`** substitui o que o padrão encontrar. Devolve um texto novo, não muda o original.
+- **`re.sub(padrão, novo, texto)`** substitui o que o padrão encontrar. Devolve um texto novo, não muda o original. Por isso se escreve `text = re.sub(...)`: sem o `text =`, o resultado perdia-se.
+- **`\1` e `\2`** são o primeiro e o segundo grupo `(...)` do padrão. O que fica fora dos grupos desaparece do resultado.
+- **Uma função sem `return` devolve `None`.**
 - **No regex, `[` e `]` a sério escrevem-se `\[` e `\]`**, porque sozinhos abrem uma lista de caracteres.
+- **No regex, `[^...]`** é qualquer caractere **exceto** os da lista, e `\s` é um espaço ou uma mudança de linha.
+- **O interativo começa vazio:** não conhece as funções do ficheiro. É preciso colá-las lá antes de as testar.
 - **Definir uma função não a corre.** Só faz alguma coisa quando é chamada e se usa o que ela devolve.
 - **`"text"` é a palavra, `text` é a variável.** Com aspas, a função recebia a palavra "text" e não encontrava nada.
 
@@ -117,7 +129,16 @@ Uma secção só fecha quando aparece outro título, e depois da última não h�
 - [x] Limpar as macros simples de instruções (`insn:ld[]` → `ld`)
 - [x] Limpar as extensões (`ext:zilsd[]` → `Zilsd`)
 - [x] Limpar o `extlink:` (`ext(?:link)?:` aceita as duas formas; o `?` torna o grupo opcional e o `?:` evita que conte como `group(1)`)
-- [ ] Limpar as macros com argumentos (`insn:ld[rd,offset(rs1)]`), as `csr:` e o caso `insn:*w[]`
+- [x] Limpar as instruções com nomes estranhos (`insn:*w[]` → `*w`)
+- [x] Limpar as instruções com argumentos (`insn:ld[rd,offset(rs1)]`)
+- [x] Limpar as `csr:` só com registo (`csr:mstatus[]`) ou só com campo (`csr::[fs]`)
+- [x] Limpar as `csr:` com registo e campo (`csr:mstatus[vs]` → `mstatus.vs`)
+- [x] Extensões com nomes estranhos (`ext:zvl*[]` → `Zvl*`)
+- [ ] Macros raras: `qty:8[bits]` (89) e `insnlink:fence[]` (3)
+- [ ] Marcas das regras no texto (`[#norm:...]#...#` e `[[norm:...]]`), depois de tirar os ids
+- [ ] Referências cruzadas (`<<id>>` e `<<id, texto>>`)
+- [ ] Comentários `//`, `{nbsp}` e `<<<`
+- [ ] Encodings (`[wavedrom]`) em texto
 - [x] Não rebentar quando o ficheiro começa por um título (`text_lines[-1]` com a lista vazia)
 - [ ] Seguir os `include::` para ler o manual todo
 

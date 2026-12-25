@@ -21,14 +21,23 @@ def find_norm_ids(text):
     return re.findall(r"norm:[\w-]+",text)
 
 def replace_insn(text):
-    return re.sub(r"insn:([\w.]+)\[\]", r"\1" , text)
+    text = re.sub(r"insn:([^\[\s]+)\[\]", r"\1", text)
+    text = re.sub(r"insn:([^\[\s]+)\[([^\]]+)\]", r"\1 \2", text)
+    return text
 
 def replace_ext(text):
-    return re.sub(r"ext(?:link)?:([\w.]+)\[\]", upper , text)
+    return re.sub(r"ext(?:link)?:([^\[\s]+)\[\]", upper , text)
+
+def replace_csr(text):
+    text = re.sub(r"csr:([^\[\s]+)\[\]", r"\1", text)
+    text = re.sub(r"csr::\[([^\]]+)\]", r"\1", text)
+    text = re.sub(r"csr:([^\[\s]+)\[([^\]]+)\]", r"\1.\2", text)
+    return text
 
 def clean_text(text):
     text = replace_insn(text)
     text = replace_ext(text)
+    text = replace_csr(text)
     return text
 
 with open(file_path, encoding="utf-8") as f:
