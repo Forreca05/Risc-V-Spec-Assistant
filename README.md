@@ -4,7 +4,7 @@ A question-answering assistant for the official [RISC-V ISA Manual](https://gith
 
 Built from scratch as a learning project on retrieval-augmented generation (RAG), without RAG frameworks.
 
-> **Status:** early development (project setup).
+> **Status:** early development. The parser reads both volumes into sections; embeddings and retrieval are next.
 
 ## Corpus
 

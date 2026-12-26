@@ -72,9 +72,11 @@ Tira os símbolos das pontas e fica com o que está antes da vírgula: `[#insns-
 **Porquê:** só o id serve para links e referências cruzadas.
 
 ### `find_norm_ids`
-Devolve a lista de ids `norm:` que há no texto da secção, com o regex `norm:[\w-]+`.
+Devolve a lista de ids `norm:` que há no texto da secção, com o regex `\[[\[#](norm:[\w-]+)`.
 **Porquê um regex:** os ids estão espalhados pelo texto e são todos diferentes. Só se conhece a **forma**: `norm:` seguido de letras, algarismos, `_` ou `-`.
 **Porquê o `-`:** o `\w` não o inclui, e um id com hífen ficava cortado a meio sem dar erro.
+**Porquê o `\[[\[#]` antes do id:** só `[#norm:` e `[[norm:` **definem** uma regra. `<<norm:...>>` só a menciona, e contá-la dava citações para a secção errada. Saíram 94 menções e ficaram 3105 ids.
+**Porquê os parênteses:** com um grupo, o `re.findall` devolve só o que está lá dentro. O `[#` serve para encontrar, mas não fica no id.
 **Para que serve:** citar a regra exata, e mais tarde verificar nas avaliações se a resposta veio do sítio certo.
 
 ### `replace_insn`
@@ -97,10 +99,47 @@ Limpa as macros dos registos (CSR). Há três formas: só o registo (`csr:mstatu
 **Porque é que a forma com registo e campo fica em último:** em `csr::[fs]`, o grupo do nome apanharia o segundo `:` como se fosse o nome, e o resultado era `:.fs`. A linha do campo tem de limpar esses casos primeiro.
 **Porque é que o padrão do campo começa em `csr::` e não em `::`:** o `re.sub` só substitui o que o padrão apanha. O que fica de fora continua no texto, e o resultado era `csrfs`.
 
+### `replace_norm`
+Limpa as marcas das regras normativas. `[[norm:abc]]` desaparece toda, e `[#norm:abc]#texto#` passa a `texto`.
+**Porquê:** as marcas são ruído para a pesquisa e para o LLM. Os ids não se perdem, porque o `find_norm_ids` lê o texto original.
+**Porquê `""` numa e `\1` na outra:** a primeira é só uma etiqueta. A segunda envolve o texto da regra, e com `""` apagava-se a própria regra.
+**Porquê `([^#]+)` e não `(.+)`:** o texto acaba no `#` e muitas vezes ocupa várias linhas. O `.` pára no fim da linha, o `[^#]` não.
+**Porque é que a marca sozinha (`[#norm:abc]` sem `#texto#`) fica em último:** esse padrão também encaixa no início de `[#norm:abc]#texto#`. Se corresse primeiro, tirava a marca e deixava os `#` perdidos no texto.
+
+### `replace_xref`
+Limpa as referências cruzadas: `<<ppo, Preserved Program Order>>` passa a `Preserved Program Order` e `<<nanboxing>>` a `nanboxing`.
+**Porquê ficar com o id quando não há texto:** sem ele, a frase ficava "see ." e perdia-se a pista. O ideal seria o título da secção, mas para isso é preciso conhecer todas as âncoras antes.
+**Porquê o `\w` logo a seguir ao `<<`:** o manual tem shifts (`X(rs1) << 1`) e mudanças de página (`<<<`). Nas referências, o id vem colado ao `<<`; nos shifts costuma haver um espaço.
+**Porquê o `\n` e o `>` em `[^<>,\n]`:** o id não muda de linha. Sem isto, um `(index<<2)` podia ir até ao `>>` de outra linha e apagar tudo pelo meio.
+**Porquê o `#?`:** algumas escrevem-se `<<#insns-ld>>`.
+
 ### `clean_text`
 Junta todas as limpezas numa só função.
 **Porquê:** o texto é limpo em três sítios. Assim, cada macro nova só se acrescenta aqui.
 **Porque é que os `norm_ids` usam o texto original:** a limpeza é para quem lê, e os ids tiram-se do texto tal como está no manual.
+
+### `read_lines` e os `include::`
+Lê um ficheiro e devolve uma lista de linhas, cada uma como `(ficheiro, número, linha)`. Quando encontra `include::zilsd.adoc[]`, põe nesse sítio as linhas do `zilsd.adoc`.
+**Porquê:** o manual está espalhado por muitos ficheiros. Sem seguir os includes, só se lia um.
+**Porquê separada do ciclo:** o ciclo só cria secções. Recebe uma lista de linhas e não precisa de saber de quantos ficheiros vieram.
+**Como:** a função chama-se a si própria (recursão), por isso os includes dentro de includes resolvem-se sem mais código.
+**Porquê juntar a pasta (`os.path.join`):** o include só diz `zilsd.adoc`, e esse nome é relativo à pasta de quem o inclui.
+**Porque é que os `.edn` ficam como linhas normais:** são os encodings, e vão ser convertidos em texto mais tarde.
+
+### Os dois volumes
+O ciclo percorre `read_lines(file_path) + read_lines(file_path_priv)`: as linhas do Volume I seguidas das do Volume II.
+**Porque é que o `path` muda de volume sozinho:** o título do volume tem um só `=`, por isso `path[:level - 1]` é `path[:0]`, uma lista vazia. O caminho antigo sai todo.
+
+### `start_file`
+Guarda o ficheiro onde a secção **começou**, tal como o `start_line` guarda a linha.
+**Porquê não usar o `file_path`:** é sempre o ficheiro por onde o parser começou. O Zilsd ficava com `zi.adoc`, linha 2, que é outra secção.
+**Porquê não usar logo o `source`:** uma secção só é guardada quando aparece o título seguinte, e nesse momento o `source` já é o ficheiro da secção nova.
+
+### Saltar as secções sem texto
+Só se guarda a secção se `section["text"].strip()` não for vazio. Saíram 23, e ficaram 1026.
+**Porquê:** são títulos que só agrupam outros. Não respondem a nada e podiam ocupar o lugar de uma secção útil nos resultados. O título não se perde, porque continua no `path` das filhas.
+**Porquê o `strip()`:** o texto "vazio" costuma ser `"\n"`, que não é igual a `""`.
+**Porque é que só o `append` está dentro do `if`:** as linhas a seguir preparam a secção seguinte e têm de correr sempre.
 
 ### A `section` depois do ciclo
 Uma secção só fecha quando aparece outro título, e depois da última não há nenhum. Sem isto, perdia-se a última secção.
@@ -117,7 +156,9 @@ Uma secção só fecha quando aparece outro título, e depois da última não h�
 - **`re.sub(padrão, novo, texto)`** substitui o que o padrão encontrar. Devolve um texto novo, não muda o original. Por isso se escreve `text = re.sub(...)`: sem o `text =`, o resultado perdia-se.
 - **`\1` e `\2`** são o primeiro e o segundo grupo `(...)` do padrão. O que fica fora dos grupos desaparece do resultado.
 - **Uma função sem `return` devolve `None`.**
+- **`extend` e `append`:** o `extend` junta os elementos de uma lista um a um, o `append` metia a lista inteira como um só elemento.
 - **No regex, `[` e `]` a sério escrevem-se `\[` e `\]`**, porque sozinhos abrem uma lista de caracteres.
+- **O `^` tem dois significados no regex:** dentro de `[...]` é "exceto"; fora é o início do texto. `(^#)` não é o mesmo que `([^#]+)`.
 - **No regex, `[^...]`** é qualquer caractere **exceto** os da lista, e `\s` é um espaço ou uma mudança de linha.
 - **O interativo começa vazio:** não conhece as funções do ficheiro. É preciso colá-las lá antes de as testar.
 - **Definir uma função não a corre.** Só faz alguma coisa quando é chamada e se usa o que ela devolve.
@@ -135,11 +176,19 @@ Uma secção só fecha quando aparece outro título, e depois da última não h�
 - [x] Limpar as `csr:` com registo e campo (`csr:mstatus[vs]` → `mstatus.vs`)
 - [x] Extensões com nomes estranhos (`ext:zvl*[]` → `Zvl*`)
 - [ ] Macros raras: `qty:8[bits]` (89) e `insnlink:fence[]` (3)
-- [ ] Marcas das regras no texto (`[#norm:...]#...#` e `[[norm:...]]`), depois de tirar os ids
-- [ ] Referências cruzadas (`<<id>>` e `<<id, texto>>`)
-- [ ] Comentários `//`, `{nbsp}` e `<<<`
+- [x] Marcas das regras no texto (`[#norm:...]#...#` e `[[norm:...]]`)
+- [x] Marcas `[#norm:...]` sozinhas numa linha, sem `#texto#` (8)
+- [ ] `&#60;` e `&#62;` dentro de uma regra (`vmv-nr-r_op`): o `#` do símbolo corta o texto cedo demais. Trocar os símbolos **antes** do `replace_norm`
+- [x] Referências cruzadas (`<<id>>` e `<<id, texto>>`)
+- [ ] Melhoria: trocar `<<id>>` pelo título da secção, em vez do id. Medir na avaliação se ajuda
+- [x] Saltar as secções sem texto (1026 secções)
+- [x] `norm_ids`: não contar as regras que a secção só menciona (`<<norm:...>>`)
+- [ ] Os exemplos de código do vetorial (`include::example/*.s`) não são lidos: a secção só fica com a linha do include
+- [ ] Comentários `//` (43 estão dentro de blocos de código e não se podem apagar), símbolos como `{nbsp}` e `{ge}`, e `<<<`
 - [ ] Encodings (`[wavedrom]`) em texto
 - [x] Não rebentar quando o ficheiro começa por um título (`text_lines[-1]` com a lista vazia)
-- [ ] Seguir os `include::` para ler o manual todo
+- [x] Seguir os `include::`
+- [x] Usar o `source` para o campo `file` de cada secção
+- [x] Correr o parser nos dois volumes completos (1049 secções)
 
 Verificado neste commit do manual: não há nenhum "título" falso dentro de blocos, por isso não é preciso tratar esse caso. Rever se o commit mudar.
