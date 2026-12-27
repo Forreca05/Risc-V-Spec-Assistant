@@ -144,6 +144,35 @@ Só se guarda a secção se `section["text"].strip()` não for vazio. Saíram 23
 ### A `section` depois do ciclo
 Uma secção só fecha quando aparece outro título, e depois da última não há nenhum. Sem isto, perdia-se a última secção.
 
+## Embeddings e índice (`src/index.py`)
+
+### O que é um embedding
+Um modelo transforma um texto num vetor de 1024 números. Textos com significado parecido ficam com vetores próximos, mesmo em línguas diferentes.
+**O que se viu na experiência (`experiments/similarity.py`):** a mesma pergunta em inglês e em português deu 0.949. A pergunta em inglês com a frase do manual deu 0.675, e em português 0.633.
+
+### Normalizar e o `@`
+Normalizar é dividir o vetor pelo seu comprimento, para ficar com comprimento 1.
+**Porquê:** assim o cosseno do ângulo entre dois vetores é só o produto interno, `a @ b`: multiplicar número a número e somar.
+
+### `build_text`
+Junta o `path` ao `text` antes de calcular o vetor.
+**Porquê:** há secções que nunca dizem de que extensão falam, só o título de cima é que diz. E há títulos repetidos (8 secções chamam-se `Introduction`).
+**Porque é que os outros campos ficam de fora:** `file`, `line`, `anchor` e `norm_ids` servem para citar, não dizem do que a secção fala.
+
+### `batch_size=1`
+O modelo trata um texto de cada vez.
+**Porquê:** num grupo, os textos são todos esticados até ao tamanho do maior. Com um prefácio de 8864 tokens no meio, a memória esgotou-se.
+
+### `max_seq_length = 1024`
+O modelo só lê os primeiros 1024 tokens de cada texto. Não tem nada a ver com os 1024 números do vetor.
+**Porquê:** os textos compridos são muito pesados para o CPU.
+**O que se perde:** até 150 secções ficam cortadas, e o fim delas não entra no vetor. Rever na Fase 3, ao partir as secções grandes.
+
+### Guardar em `data/vectors.npy`
+Indexar as 1026 secções demorou 29 minutos, por isso faz-se uma vez e guarda-se.
+**Porque começa lento e acaba rápido:** a biblioteca trata primeiro os textos mais compridos. No fim, devolve os vetores pela ordem original.
+**Regra:** a linha 7 dos vetores é a `sections[7]`, e só a ordem os liga. Se o `parser.py` voltar a correr, é preciso refazer os vetores, senão as citações ficam erradas sem dar erro.
+
 ## Python que aprendi
 
 - **As linhas de um ficheiro trazem `\n` no fim.** Uma linha vazia é `"\n"`, e não `""`. O `strip()` tira-o.
@@ -186,6 +215,7 @@ Uma secção só fecha quando aparece outro título, e depois da última não h�
 - [ ] Os exemplos de código do vetorial (`include::example/*.s`) não são lidos: a secção só fica com a linha do include
 - [ ] Comentários `//` (43 estão dentro de blocos de código e não se podem apagar), símbolos como `{nbsp}` e `{ge}`, e `<<<`
 - [ ] Encodings (`[wavedrom]`) em texto
+- [ ] Secções com mais de 1024 tokens ficam cortadas no índice: parti-las na Fase 3 e medir
 - [x] Não rebentar quando o ficheiro começa por um título (`text_lines[-1]` com a lista vazia)
 - [x] Seguir os `include::`
 - [x] Usar o `source` para o campo `file` de cada secção
