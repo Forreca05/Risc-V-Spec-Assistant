@@ -13,15 +13,26 @@ if (vectors.shape[0] != len(sections)):
     raise ValueError("Wrong shape")
 
 model = SentenceTransformer("BAAI/bge-m3")
-question = "What does csrrw do?"
-question_vector = model.encode(question, normalize_embeddings=True)
 
-scores = vectors @ question_vector
+def search(question, k):
+    question_vector = model.encode(question, normalize_embeddings=True)
 
-ranking = np.argsort(scores)[::-1]
-top_positions = ranking[:5]
+    scores = vectors @ question_vector
 
-for position in top_positions:
-    section = sections[position]
-    print(f"{scores[position]:.3f}", " > ".join(section["path"]))
-    print("     ", section["file"], section["line"])
+    ranking = np.argsort(scores)[::-1]
+    top_positions = ranking[:k]
+
+    results = []
+    for position in top_positions:
+        section = sections[position]
+        results.append({"score": scores[position], "section": section})
+    return results
+
+if __name__ == "__main__":
+    while True:
+        question = input("Pergunta: ")
+        results = search(question, 5)
+        for result in results:
+            section = result["section"]
+            print(f"{result['score']:.3f}", " > ".join(section["path"]))
+            print("     ", section["file"], section["line"])

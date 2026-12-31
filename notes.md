@@ -173,6 +173,31 @@ Indexar as 1026 secções demorou 29 minutos, por isso faz-se uma vez e guarda-s
 **Porque começa lento e acaba rápido:** a biblioteca trata primeiro os textos mais compridos. No fim, devolve os vetores pela ordem original.
 **Regra:** a linha 7 dos vetores é a `sections[7]`, e só a ordem os liga. Se o `parser.py` voltar a correr, é preciso refazer os vetores, senão as citações ficam erradas sem dar erro.
 
+## Pesquisa (`src/search.py`)
+
+### Como funciona
+A pergunta passa pelo mesmo modelo que as secções, e `vectors @ question_vector` dá uma pontuação por secção. O `argsort` ordena da menor para a maior e devolve **posições**, não pontuações. Por isso se inverte com `[::-1]` e se ficam as 5 primeiras.
+**Porquê posições:** é a posição que liga o vetor à secção (`sections[position]`).
+
+### A verificação do `shape`
+Se o número de vetores for diferente do número de secções, o programa pára.
+**O que não apanha:** se o parser mudar os textos mas o número de secções ficar igual, passa sem erro.
+
+### A função `search(question, k)`
+Dentro da função fica só o que depende da pergunta. O modelo, as secções e os vetores ficam fora.
+**Porquê:** carregar o modelo demora vários segundos, e assim só acontece uma vez.
+**Devolve em vez de imprimir:** cada resultado é `{"score": ..., "section": ...}`, com os dados em bruto. Quem chama decide o que fazer com eles: mostrar no ecrã ou dar ao LLM.
+
+### `if __name__ == "__main__":`
+O Python corre o ficheiro todo quando o importa. O `__name__` vale `"__main__"` se o ficheiro for corrido diretamente, e `"search"` se for importado.
+**Porquê:** sem isto, quem fizesse `from search import search` ficava preso no `while True` à espera de uma pergunta.
+
+### O que se viu em 8 perguntas (2026-12-31)
+Isto é só uma primeira impressão, não é avaliação.
+- **Correu bem:** `csrrw` (em inglês e em português), divisão por zero em português, Sv39 e `fence.i` tiveram a secção certa em primeiro.
+- **Falhou:** em "What is the MPP field in mstatus?", a secção que define o campo ficou em 13.º. O manual escreve `__x__PP`, e não `MPP`. Procurar pela palavra exata também não a encontrava. Boa pergunta para a avaliação.
+- **A pontuação não chega para recusar:** uma pergunta sobre pizza deu 0.295, mas uma sobre o Cortex-M4, que também não está no manual, deu 0.507. É quase o mesmo que o 0.525 do `csrrw`, que está certo.
+
 ## Python que aprendi
 
 - **As linhas de um ficheiro trazem `\n` no fim.** Uma linha vazia é `"\n"`, e não `""`. O `strip()` tira-o.
